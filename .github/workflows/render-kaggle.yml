@@ -1,0 +1,119 @@
+name: Render on Kaggle GPU
+
+# Renders one Nullpunkt scene on the free Kaggle 2x NVIDIA T4 runner.
+# Trigger: manually, or automatically when a scene JSON changes on main.
+#
+# Required repository secrets:
+#   KAGGLE_USERNAME  Kaggle account name
+#   KAGGLE_KEY       Kaggle API key
+# Optional:
+#   HF_TOKEN         Hugging Face token for gated/faster model downloads
+#
+# See docs/SETUP_FREE_GPU.md for the 5 minute setup.
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene_file:
+        description: "Scene JSON to render (repo relative path)"
+        required: true
+        default: "scenes/example_nullpunkt_001.json"
+        type: string
+      mode:
+        description: "Render mode"
+        required: true
+        default: "draft"
+        type: choice
+        options:
+          - draft
+          - final
+  push:
+    branches: [main]
+    paths:
+      - "scenes/*.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nullpunkt-kaggle-render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Push render job to Kaggle
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      SCENE_FILE: ${{ inputs.scene_file || 'scenes/example_nullpunkt_001.json' }}
+      MODE: ${{ inputs.mode || 'draft' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r render/requirements-ci.txt
+          pip install "kaggle>=1.6.17"
+
+      - name: Show job parameters
+        run: |
+          echo "scene: ${SCENE_FILE}"
+          echo "mode:  ${MODE}"
+
+      - name: Validate the scene before spending GPU minutes
+        run: python render/validate_scene.py "${SCENE_FILE}"
+
+      - name: Check Kaggle credentials
+        id: creds
+        run: |
+          if [ -n "${KAGGLE_USERNAME}" ] && [ -n "${KAGGLE_KEY}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Kaggle credentials found for user: ${KAGGLE_USERNAME}"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Kaggle secrets missing::KAGGLE_USERNAME and/or KAGGLE_KEY are not set. The render was NOT started. Add both as repository secrets - see docs/SETUP_FREE_GPU.md."
+          fi
+
+      - name: Build Kaggle staging directory
+        run: bash kaggle/push_job.sh --scene "${SCENE_FILE}" --mode "${MODE}" --check-only
+
+      - name: Push render job to the free 2x T4 runner
+        if: steps.creds.outputs.present == 'true'
+        run: bash kaggle/push_job.sh --scene "${SCENE_FILE}" --mode "${MODE}" --wait
+
+      - name: Upload rendered output
+        if: steps.creds.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nullpunkt-render-${{ github.run_number }}
+          path: outputs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Nullpunkt render"
+            echo ""
+            echo "- scene: \`${SCENE_FILE}\`"
+            echo "- mode: \`${MODE}\`"
+            echo "- Kaggle credentials: ${{ steps.creds.outputs.present == 'true' && 'present' || 'missing' }}"
+            if [ "${{ steps.creds.outputs.present }}" != "true" ]; then
+              echo ""
+              echo "> Add \`KAGGLE_USERNAME\` and \`KAGGLE_KEY\` in Settings -> Secrets and variables -> Actions,"
+              echo "> then re-run this workflow. Instructions: docs/SETUP_FREE_GPU.md"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,96 @@
+name: Validate scenes
+
+# Fast, free guard rail: schema, syntax, dry-run and repo integrity.
+# Runs on every push/PR that touches the pipeline and can be started manually.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scenes/**"
+      - "render/**"
+      - "kaggle/**"
+      - "notebooks/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "scenes/**"
+      - "render/**"
+      - "kaggle/**"
+      - "notebooks/**"
+      - "scripts/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-scenes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Schema, syntax and dry-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CI dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r render/requirements-ci.txt
+
+      - name: Python syntax check
+        run: python scripts/ci_checks.py --only syntax
+
+      - name: Validate every scene against the JSON schema
+        run: python scripts/ci_checks.py --only schema
+
+      - name: Reject an intentionally broken scene
+        run: python scripts/ci_checks.py --only invalid
+
+      - name: Render dry-run (no model download, no GPU)
+        run: python scripts/ci_checks.py --only dryrun
+
+      - name: Check draft/final mode presets
+        run: python scripts/ci_checks.py --only plan
+
+      - name: Check embedded schema copy
+        run: python scripts/ci_checks.py --only drift
+
+      - name: Validate kaggle/kernel-metadata.json
+        run: python scripts/ci_checks.py --only meta
+
+      - name: Validate notebooks/nullpunkt_preview.ipynb
+        run: python scripts/ci_checks.py --only notebook
+
+      - name: Validate workflow YAML
+        run: python scripts/ci_checks.py --only workflows
+
+      - name: Bash syntax check
+        run: python scripts/ci_checks.py --only shell
+
+      - name: Build the Kaggle staging directory (no push)
+        run: python scripts/ci_checks.py --only staging
+
+      - name: Secret scan
+        run: python scripts/ci_checks.py --only secrets
+
+      - name: Optional gitleaks scan
+        continue-on-error: true
+        run: |
+          if command -v gitleaks >/dev/null 2>&1; then
+            gitleaks detect --source . --no-banner --redact
+          else
+            echo "gitleaks not installed on this runner - python secret scan already passed"
+          fi
