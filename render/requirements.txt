@@ -8,7 +8,7 @@ diffusers==0.33.1
 transformers==4.49.0
 accelerate==1.3.0
 safetensors==0.5.2
-sentencepiece==0.2.0
+sentencepiece==0.2.1
 protobuf==5.29.3
 
 # --- torch (CUDA build is resolved by the host image) ---
