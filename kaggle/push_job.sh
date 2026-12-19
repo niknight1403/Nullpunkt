@@ -11,9 +11,11 @@
 #   ./kaggle/push_job.sh --scene nullpunkt_001 --mode final --wait
 #   ./kaggle/push_job.sh --scene scenes/example_nullpunkt_001.json --check-only
 #
-# Environment (never hardcode these):
-#   KAGGLE_USERNAME  Kaggle account name
-#   KAGGLE_KEY       Kaggle API key
+# Environment (never hardcode these). Two supported auth routes:
+#   KAGGLE_API_TOKEN                      modern token from kaggle.com/settings/api
+#   KAGGLE_USERNAME + KAGGLE_KEY          legacy kaggle.json credentials
+# KAGGLE_USERNAME is also used for the kernel id; without it the username is
+# read back from the token.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
@@ -28,7 +30,7 @@ CHECK_ONLY=0
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 log()  { printf '\033[0;36m[push_job]\033[0m %s\n' "$*"; }
@@ -69,20 +71,58 @@ log "scene: ${SCENE_PATH}"
   || die "scene validation failed - fix the scene before pushing"
 log "scene schema: valid"
 
-# --- 3. environment / secrets ------------------------------------------------
-if [[ ${CHECK_ONLY} -eq 1 ]]; then
-  log "check-only mode: staging build without push"
+# --- 3. credentials -----------------------------------------------------------
+# Kaggle CLI 2.x prefers KAGGLE_API_TOKEN (username is read from the token),
+# older CLIs and kaggle.json setups use KAGGLE_USERNAME + KAGGLE_KEY.
+AUTH_MODE=""
+if [[ -n "${KAGGLE_API_TOKEN:-}" ]]; then
+  AUTH_MODE="api-token"
+elif [[ -n "${KAGGLE_USERNAME:-}" && -n "${KAGGLE_KEY:-}" ]]; then
+  AUTH_MODE="legacy-key"
 fi
 
-if [[ -z "${KAGGLE_USERNAME:-}" || -z "${KAGGLE_KEY:-}" ]]; then
+if [[ -z "${AUTH_MODE}" ]]; then
   if [[ ${CHECK_ONLY} -eq 1 ]]; then
-    warn "KAGGLE_USERNAME / KAGGLE_KEY not set (expected in check-only mode)"
-    KAGGLE_USERNAME="check-only-user"
+    warn "no Kaggle credentials in the environment (expected in check-only mode)"
   else
-    die "KAGGLE_USERNAME and KAGGLE_KEY must be set (GitHub Secrets or local env).
-  Create an API token at https://www.kaggle.com/settings -> 'Create New Token'."
+    die "no Kaggle credentials found.
+  Set KAGGLE_API_TOKEN (kaggle.com/settings/api -> Generate New Token), or
+  KAGGLE_USERNAME + KAGGLE_KEY from the legacy kaggle.json."
+  fi
+else
+  log "credentials: ${AUTH_MODE}"
+fi
+
+resolve_username() {
+  if [[ -n "${KAGGLE_USERNAME:-}" ]]; then
+    printf '%s\n' "${KAGGLE_USERNAME}"
+    return 0
+  fi
+  "${PYTHON_BIN}" - <<'PY' 2>/dev/null || true
+import sys
+
+try:
+    import kaggle
+
+    api = kaggle.KaggleApi()
+    api.authenticate()
+    print(api.config_values.get("username", "") or "")
+except Exception:
+    print("")
+PY
+}
+
+KAGGLE_USER="$(resolve_username)"
+if [[ -z "${KAGGLE_USER}" ]]; then
+  if [[ ${CHECK_ONLY} -eq 1 ]]; then
+    warn "could not determine the Kaggle username (check-only mode)"
+    KAGGLE_USER="check-only-user"
+  else
+    die "could not determine the Kaggle username.
+  Set the KAGGLE_USERNAME secret, or use a valid KAGGLE_API_TOKEN."
   fi
 fi
+log "kaggle user: ${KAGGLE_USER}"
 
 # --- 4. build the staging directory -----------------------------------------
 if [[ -d "${STAGING_DIR}" ]]; then
@@ -92,7 +132,7 @@ mkdir -p "${STAGING_DIR}"
 
 SCENE_ID="$("${PYTHON_BIN}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "${SCENE_PATH}")"
 KERNEL_SLUG="nullpunkt-${SCENE_ID//_/-}"
-KERNEL_ID="${KAGGLE_USERNAME}/${KERNEL_SLUG}"
+KERNEL_ID="${KAGGLE_USER}/${KERNEL_SLUG}"
 
 # 4a. code file: render_scene.py + injected job payload
 KAGGLE_ARGS=()
@@ -147,24 +187,42 @@ if [[ ${CHECK_ONLY} -eq 1 ]]; then
 fi
 
 # --- 5. push -----------------------------------------------------------------
-command -v kaggle >/dev/null 2>&1 || die "kaggle CLI not found. Install it with: pip install kaggle"
+command -v kaggle >/dev/null 2>&1 || die "kaggle CLI not found. Install it with: pip install 'kaggle>=2.2,<3'"
+
+PUSH_ARGS=(-p "${STAGING_DIR}")
+# Kaggle CLI >= 2.x can request the exact accelerator: NvidiaTeslaT4 == GPU T4 x2.
+if kaggle kernels push --help 2>/dev/null | grep -q -- "--accelerator"; then
+  PUSH_ARGS+=(--accelerator NvidiaTeslaT4)
+  log "accelerator requested: NvidiaTeslaT4 (GPU T4 x2)"
+else
+  warn "this kaggle CLI cannot select an accelerator; the kernel default (GPU T4 x2) is used"
+fi
+
 log "pushing ${KERNEL_ID} to the free GPU runner"
-kaggle kernels push -p "${STAGING_DIR}" || die "kaggle kernels push failed (check credentials and quota)"
+kaggle kernels push "${PUSH_ARGS[@]}" || die "kaggle kernels push failed (check the token, phone verification and GPU quota)"
 
 log "job pushed: https://www.kaggle.com/code/${KERNEL_ID}"
 
 # --- 6. optional wait + output download --------------------------------------
 if [[ ${WAIT} -eq 1 ]]; then
   log "waiting for the kernel to finish (max 60 min)"
+  STATUS="unknown"
   for _ in $(seq 1 120); do
     STATUS="$(kaggle kernels status "${KERNEL_ID}" 2>/dev/null || echo "unknown")"
     log "status: ${STATUS}"
     case "${STATUS}" in
       *complete*) break ;;
-      *error*|*failed*|*cancel*) die "kernel ended with status: ${STATUS}" ;;
+      *error*|*failed*|*cancel*)
+        kaggle kernels logs "${KERNEL_ID}" 2>/dev/null | tail -60 || true
+        die "kernel ended with status: ${STATUS}"
+        ;;
     esac
     sleep 30
   done
+  case "${STATUS}" in
+    *complete*) ;;
+    *) die "kernel did not finish within the wait window (last status: ${STATUS})" ;;
+  esac
   mkdir -p "${REPO_ROOT}/outputs"
   kaggle kernels output "${KERNEL_ID}" -p "${REPO_ROOT}/outputs" \
     && log "outputs downloaded to ${REPO_ROOT}/outputs" \

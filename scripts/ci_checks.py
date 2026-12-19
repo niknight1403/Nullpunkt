@@ -254,6 +254,30 @@ def check_push_staging() -> str:
     return "staging build ok (metadata rewritten, payload injected, code compiles)"
 
 
+def check_auth() -> str:
+    """Credential handling: clear error without secrets, both routes wired in CI."""
+    clean_env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(Path.home())}
+    result = subprocess.run(
+        ["bash", str(PUSH_SCRIPT), "--scene", str(EXAMPLE_SCENE), "--mode", "draft"],
+        capture_output=True, text=True, cwd=str(REPO_ROOT), env=clean_env,
+    )
+    if result.returncode == 0:
+        raise CheckFailed("push_job.sh pushed without any Kaggle credentials")
+    if "KAGGLE_API_TOKEN" not in result.stderr:
+        raise CheckFailed(f"credential error message does not mention KAGGLE_API_TOKEN:\n{result.stderr}")
+
+    workflow = (WORKFLOW_DIR / "render-kaggle.yml").read_text(encoding="utf-8")
+    for needle in ("secrets.KAGGLE_API_TOKEN", "secrets.KAGGLE_KEY", "secrets.KAGGLE_USERNAME"):
+        if needle not in workflow:
+            raise CheckFailed(f"render-kaggle.yml does not wire {needle}")
+    script = PUSH_SCRIPT.read_text(encoding="utf-8")
+    if "KAGGLE_API_TOKEN" not in script:
+        raise CheckFailed("push_job.sh does not support KAGGLE_API_TOKEN")
+    if "--accelerator" not in script:
+        raise CheckFailed("push_job.sh does not request the 2x T4 accelerator")
+    return "missing credentials fail cleanly, both auth routes wired, T4 x2 requested"
+
+
 SECRET_PATTERNS = (
     ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")),
     ("GitHub fine-grained token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}")),
@@ -304,6 +328,7 @@ CHECKS: dict[str, Callable[[], str]] = {
     "workflows": check_workflows,
     "shell": check_shell,
     "staging": check_push_staging,
+    "auth": check_auth,
     "secrets": check_secrets,
 }
 

@@ -55,8 +55,8 @@ python scripts/ci_checks.py
 python render/render_scene.py --scene scenes/example_nullpunkt_001.json --dry-run
 
 # 4. Echter Render auf dem kostenlosen Kaggle-Runner
+export KAGGLE_API_TOKEN="KGAT_..."     # oder KAGGLE_USERNAME + KAGGLE_KEY
 export KAGGLE_USERNAME="dein-name"
-export KAGGLE_KEY="dein-key"
 ./kaggle/push_job.sh --scene scenes/example_nullpunkt_001.json --mode draft --wait
 ```
 
@@ -104,13 +104,13 @@ der Colab-Konsole ueberschreiben.
 
 ## Sicherheit
 
-- Keine Secrets im Code: nur `KAGGLE_USERNAME`, `KAGGLE_KEY`, optional `HF_TOKEN`
-  aus Umgebungsvariablen bzw. GitHub Secrets.
+- Keine Secrets im Code: nur `KAGGLE_API_TOKEN` (oder `KAGGLE_USERNAME` +
+  `KAGGLE_KEY`) und optional `HF_TOKEN` aus Umgebungsvariablen bzw. GitHub Secrets.
 - Alle Skripte brechen mit klarer Meldung ab (`set -euo pipefail`, benannte
   Exceptions, Exit-Codes 0/1/2).
 - `scripts/ci_checks.py --only secrets` prueft jeden Push auf versehentliche Tokens.
 
 ## Einrichtung
 
-Siehe [docs/SETUP_FREE_GPU.md](docs/SETUP_FREE_GPU.md) - zwei Secrets eintragen,
-Kaggle-Telefonverifizierung aktivieren, fertig.
+Siehe [docs/SETUP_FREE_GPU.md](docs/SETUP_FREE_GPU.md) - Kaggle-Token als Secret
+eintragen, Telefonverifizierung aktivieren, fertig.

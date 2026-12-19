@@ -3,13 +3,13 @@ name: Render on Kaggle GPU
 # Renders one Nullpunkt scene on the free Kaggle 2x NVIDIA T4 runner.
 # Trigger: manually, or automatically when a scene JSON changes on main.
 #
-# Required repository secrets:
-#   KAGGLE_USERNAME  Kaggle account name
-#   KAGGLE_KEY       Kaggle API key
+# Authentication (one of these, as repository secrets):
+#   KAGGLE_API_TOKEN                 modern token from kaggle.com/settings/api (recommended)
+#   KAGGLE_USERNAME + KAGGLE_KEY     legacy kaggle.json credentials
 # Optional:
-#   HF_TOKEN         Hugging Face token for gated/faster model downloads
+#   HF_TOKEN                         Hugging Face token for gated/faster model downloads
 #
-# See docs/SETUP_FREE_GPU.md for the 5 minute setup.
+# See docs/SETUP_FREE_GPU.md for the setup.
 
 on:
   workflow_dispatch:
@@ -46,6 +46,7 @@ jobs:
     timeout-minutes: 90
 
     env:
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -65,7 +66,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r render/requirements-ci.txt
-          pip install "kaggle>=1.6.17"
+          pip install "kaggle>=2.2,<3"
 
       - name: Show job parameters
         run: |
@@ -78,12 +79,15 @@ jobs:
       - name: Check Kaggle credentials
         id: creds
         run: |
-          if [ -n "${KAGGLE_USERNAME}" ] && [ -n "${KAGGLE_KEY}" ]; then
+          if [ -n "${KAGGLE_API_TOKEN}" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
-            echo "Kaggle credentials found for user: ${KAGGLE_USERNAME}"
+            echo "Kaggle access token found (KAGGLE_API_TOKEN)."
+          elif [ -n "${KAGGLE_USERNAME}" ] && [ -n "${KAGGLE_KEY}" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "Legacy Kaggle credentials found for user: ${KAGGLE_USERNAME}"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Kaggle secrets missing::KAGGLE_USERNAME and/or KAGGLE_KEY are not set. The render was NOT started. Add both as repository secrets - see docs/SETUP_FREE_GPU.md."
+            echo "::warning title=Kaggle secrets missing::Neither KAGGLE_API_TOKEN nor KAGGLE_USERNAME+KAGGLE_KEY is set. The render was NOT started. Add one of them as a repository secret - see docs/SETUP_FREE_GPU.md."
           fi
 
       - name: Build Kaggle staging directory
@@ -113,7 +117,8 @@ jobs:
             echo "- Kaggle credentials: ${{ steps.creds.outputs.present == 'true' && 'present' || 'missing' }}"
             if [ "${{ steps.creds.outputs.present }}" != "true" ]; then
               echo ""
-              echo "> Add \`KAGGLE_USERNAME\` and \`KAGGLE_KEY\` in Settings -> Secrets and variables -> Actions,"
-              echo "> then re-run this workflow. Instructions: docs/SETUP_FREE_GPU.md"
+              echo "> Add \`KAGGLE_API_TOKEN\` (or \`KAGGLE_USERNAME\` + \`KAGGLE_KEY\`) in"
+              echo "> Settings -> Secrets and variables -> Actions, then re-run this workflow."
+              echo "> Instructions: docs/SETUP_FREE_GPU.md"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

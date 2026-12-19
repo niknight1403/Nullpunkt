@@ -14,24 +14,38 @@ die folgenden drei Dinge erledigen.
 2. Profil → **Settings** → **Phone verification** → Nummer bestaetigen.
    Ohne Telefonverifizierung verweigert Kaggle **GPU-Kernel** ("Phone verification
    required"). Das ist der haeufigste Grund, warum ein Push-Job nicht startet.
-3. Auf derselben Seite: **API** → **Create New Token**. Die Datei `kaggle.json`
-   wird heruntergeladen und enthaelt:
+3. Auf derselben Seite: **API** → **Generate New Token**. Kaggle zeigt den Token
+   einmalig an (Format `KGAT_...`) - das ist der moderne Weg, das CLI 2.x liest
+   daraus automatisch deinen Benutzernamen.
 
-   ```json
-   { "username": "dein-kaggle-name", "key": "32-stelliger-hex-schlüssel" }
-   ```
+   Aeltere Konten koennen weiterhin `Create New Token` nutzen und bekommen eine
+   `kaggle.json` mit `username` und `key`. Beide Wege funktionieren.
 
-   Behandle die Datei wie ein Passwort. Sie gehoert **nicht** ins Repo
+   Token bzw. Datei wie ein Passwort behandeln. Nichts davon gehoert ins Repo
    (`.gitignore` deckt `kaggle.json` bereits ab).
 
-## Schritt 2 - Zwei GitHub Secrets eintragen (~2 Minuten)
+## Schritt 2 - Kaggle-Zugang als GitHub Secret eintragen (~2 Minuten)
 
 Repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
+
+**Variante A (empfohlen, moderner Token):**
+
+| Name | Wert |
+|------|------|
+| `KAGGLE_API_TOKEN` | Token aus *Settings → API → Generate New Token* (`KGAT_...`) |
+| `KAGGLE_USERNAME` | dein Kaggle-Benutzername (fuer die Kernel-ID) |
+
+**Variante B (klassisch, `kaggle.json`):**
 
 | Name | Wert |
 |------|------|
 | `KAGGLE_USERNAME` | `username` aus `kaggle.json` |
 | `KAGGLE_KEY` | `key` aus `kaggle.json` |
+
+Der Workflow akzeptiert beide Varianten: `KAGGLE_API_TOKEN` wird zuerst geprueft,
+sonst `KAGGLE_USERNAME` + `KAGGLE_KEY`. Fehlt beides, bricht nichts kaputt -
+`render-kaggle.yml` gibt eine Warnung im Job-Summary aus und ueberspringt nur den
+Render-Schritt.
 
 Optional, aber empfohlen (schnellere Downloads, Zugriff auf gated Modelle):
 
@@ -42,13 +56,10 @@ Optional, aber empfohlen (schnellere Downloads, Zugriff auf gated Modelle):
 Alternativ per CLI, falls `gh` installiert ist:
 
 ```bash
+gh secret set KAGGLE_API_TOKEN --body "KGAT_..."   # oder KAGGLE_KEY
 gh secret set KAGGLE_USERNAME --body "dein-kaggle-name"
-gh secret set KAGGLE_KEY --body "dein-api-key"
-gh secret set HF_TOKEN --body "hf_..."        # optional
+gh secret set HF_TOKEN --body "hf_..."             # optional
 ```
-
-Ohne die beiden Kaggle-Secrets bricht nichts kaputt: `render-kaggle.yml` erkennt das,
-gibt eine Warnung im Job-Summary aus und ueberspringt nur den Render-Schritt.
 
 ## Schritt 3 - Ersten Render starten (~1 Minute)
 
@@ -61,8 +72,8 @@ gibt eine Warnung im Job-Summary aus und ueberspringt nur den Render-Schritt.
 Lokal geht derselbe Weg:
 
 ```bash
+export KAGGLE_API_TOKEN="KGAT_..."          # oder KAGGLE_USERNAME + KAGGLE_KEY
 export KAGGLE_USERNAME="dein-kaggle-name"
-export KAGGLE_KEY="dein-api-key"
 ./kaggle/push_job.sh --scene scenes/example_nullpunkt_001.json --mode draft --wait
 ```
 
@@ -93,12 +104,13 @@ export KAGGLE_KEY="dein-api-key"
 
 | Symptom | Ursache / Loesung |
 |---------|-------------------|
-| `403 Forbidden` beim Push | `KAGGLE_KEY` falsch oder Token geloescht → neuen Token erzeugen, Secret aktualisieren |
+| `403 Forbidden` beim Push | Token falsch, abgelaufen oder geloescht → neuen Token erzeugen, Secret aktualisieren |
+| `Authentication required to call the Kaggle API` | Weder `KAGGLE_API_TOKEN` noch `KAGGLE_USERNAME`+`KAGGLE_KEY` gesetzt → Schritt 2 nachholen |
 | `Kernel push error: ... phone verification` | Schritt 1.2 nachholen |
 | `CUDA out of memory` | Szene auf `mode: draft` stellen oder `--mode draft` rendern; `render_scene.py` aktiviert bereits Offload, VAE-Slicing und -Tiling |
 | `401` / `gated repo` beim Modell-Download | `HF_TOKEN` als Secret setzen und Modell-Lizenz auf Hugging Face akzeptieren |
 | Notebook zeigt kein Video | Zelle 7 erneut ausfuehren; `outputs/` liegt im Drive-Cache (`CACHE_DIR/outputs`) |
-| Workflow meldet "secrets missing" | Schritt 2 nachholen, Workflow neu starten |
+| Workflow meldet "Kaggle secrets missing" | Schritt 2 nachholen, Workflow neu starten |
 
 ## Sicherheitsregeln im Repo
 
