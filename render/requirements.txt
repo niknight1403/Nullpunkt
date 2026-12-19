@@ -18,7 +18,7 @@ torchvision==0.20.1
 # --- numerics / io ---
 numpy==1.26.4
 imageio[ffmpeg]==2.37.0
-pillow==11.1.0
+pillow==13.0.0
 
 # --- validation / hub ---
 jsonschema==4.23.0
