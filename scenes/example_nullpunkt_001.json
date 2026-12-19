@@ -1,0 +1,25 @@
+{
+  "id": "nullpunkt_001",
+  "title": "Nullpunkt - Ankunft an der Singularitaet",
+  "prompt": "Cinematic sci-fi shot: a lone astronaut in a weathered white suit stands on a black obsidian plain, facing a slowly rotating sphere of pure light that bends starlight around its edge. Volumetric god rays, drifting ash particles, cold teal and warm amber rim light, anamorphic lens flares, shallow depth of field, 35mm film grain, ultra detailed, photoreal, epic scale, slow deliberate motion.",
+  "negative_prompt": "blurry, low resolution, text, watermark, logo, deformed hands, extra limbs, cartoon, oversaturated, jpeg artifacts, flicker, morphing faces",
+  "camera": {
+    "movement": "dolly_in",
+    "focal_length": 35,
+    "duration_sec": 5,
+    "fps": 24
+  },
+  "render": {
+    "mode": "draft",
+    "width": 848,
+    "height": 480,
+    "steps": 12,
+    "seed": 20260119,
+    "model": "Lightricks/LTX-Video",
+    "guidance_scale": 3.0
+  },
+  "output": {
+    "filename": "nullpunkt_001.mp4",
+    "upload_target": "none"
+  }
+}

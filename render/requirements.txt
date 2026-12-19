@@ -1,0 +1,25 @@
+# Nullpunkt render dependencies - pinned for reproducible Kaggle / Colab runs.
+# Install with:  pip install -r render/requirements.txt
+# Kaggle images already ship torch + CUDA; if pip wants to reinstall torch,
+# add `--no-deps` or drop the torch line and keep the image version.
+
+# --- core video diffusion ---
+diffusers==0.33.1
+transformers==4.49.0
+accelerate==1.3.0
+safetensors==0.5.2
+sentencepiece==0.2.0
+protobuf==5.29.3
+
+# --- torch (CUDA build is resolved by the host image) ---
+torch==2.5.1
+torchvision==0.20.1
+
+# --- numerics / io ---
+numpy==1.26.4
+imageio[ffmpeg]==2.37.0
+pillow==11.1.0
+
+# --- validation / hub ---
+jsonschema==4.23.0
+huggingface_hub==0.28.1

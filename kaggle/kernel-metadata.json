@@ -1,0 +1,20 @@
+{
+  "id": "__KAGGLE_USERNAME__/nullpunkt-render",
+  "title": "Nullpunkt Render",
+  "code_file": "../render/render_scene.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "enable_tpu": false,
+  "keywords": [
+    "video-generation",
+    "diffusers",
+    "nullpunkt"
+  ],
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

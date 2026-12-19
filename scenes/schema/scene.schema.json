@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/niknight1403/Nullpunkt/scenes/schema/scene.schema.json",
+  "title": "Nullpunkt Scene",
+  "description": "Single render scene for the Nullpunkt film pipeline (draft/final pass on free cloud GPUs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "prompt", "camera", "render", "output"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$",
+      "description": "Stable scene id. Used for outputs/<id>.mp4 and outputs/<id>_meta.json."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "prompt": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 2000,
+      "description": "Positive prompt for the text-to-video model."
+    },
+    "negative_prompt": {
+      "type": "string",
+      "maxLength": 2000,
+      "default": ""
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["movement", "focal_length", "duration_sec", "fps"],
+      "properties": {
+        "movement": {
+          "type": "string",
+          "enum": [
+            "static",
+            "pan_left",
+            "pan_right",
+            "tilt_up",
+            "tilt_down",
+            "dolly_in",
+            "dolly_out",
+            "orbit_left",
+            "orbit_right",
+            "crane_up",
+            "crane_down",
+            "handheld"
+          ]
+        },
+        "focal_length": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 300,
+          "description": "Virtual focal length in mm (18 = wide, 50 = normal, 85 = portrait)."
+        },
+        "duration_sec": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "fps": {
+          "type": "integer",
+          "enum": [8, 12, 16, 24, 25, 30]
+        }
+      }
+    },
+    "render": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "width", "height", "steps", "seed", "model"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["draft", "final"]
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 1920,
+          "multipleOf": 8
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 1080,
+          "multipleOf": 8
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 80
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "model": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Hugging Face model id, e.g. Lightricks/LTX-Video or Wan-AI/Wan2.1-T2V-1.3B-Diffusers."
+        },
+        "guidance_scale": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "default": 3.0
+        },
+        "num_frames": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 257
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filename", "upload_target"],
+      "properties": {
+        "filename": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.mp4$"
+        },
+        "upload_target": {
+          "type": "string",
+          "enum": ["none", "huggingface", "github_release", "kaggle_dataset"]
+        }
+      }
+    }
+  }
+}
