@@ -12,7 +12,7 @@ sentencepiece==0.2.0
 protobuf==5.29.3
 
 # --- torch (CUDA build is resolved by the host image) ---
-torch==2.5.1
+torch==2.13.0
 torchvision==0.20.1
 
 # --- numerics / io ---
