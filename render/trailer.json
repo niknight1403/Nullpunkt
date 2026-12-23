@@ -1,0 +1,90 @@
+{
+  "total_frames": 2160,
+  "audio": "NULLPUNKT_Mix_DE.flac",
+  "subtitles": {
+    "deu": "NULLPUNKT_DE.srt",
+    "eng": "NULLPUNKT_EN.srt"
+  },
+  "shots": [
+    {
+      "id": "T01A",
+      "file": "t01a.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T02A",
+      "file": "t02a.mp4",
+      "frames": 144
+    },
+    {
+      "id": "T03A",
+      "file": "t03a.mp4",
+      "frames": 168
+    },
+    {
+      "id": "T04A",
+      "file": "t04a.mp4",
+      "frames": 168
+    },
+    {
+      "id": "T05A",
+      "file": "t05a.mp4",
+      "frames": 168
+    },
+    {
+      "id": "T06A",
+      "file": "t06a.mp4",
+      "frames": 144
+    },
+    {
+      "id": "T06B",
+      "file": "t06b.mp4",
+      "frames": 96
+    },
+    {
+      "id": "T07A",
+      "file": "t07a.mp4",
+      "frames": 168
+    },
+    {
+      "id": "T08A",
+      "file": "t08a.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T08B",
+      "file": "t08b.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T09A",
+      "file": "t09a.mp4",
+      "frames": 168
+    },
+    {
+      "id": "T10A",
+      "file": "t10a.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T10B",
+      "file": "t10b.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T11A",
+      "file": "t11a.mp4",
+      "frames": 120
+    },
+    {
+      "id": "T11B",
+      "file": "t11b.mp4",
+      "frames": 96
+    },
+    {
+      "id": "T12A",
+      "file": "t12a.mp4",
+      "frames": 120
+    }
+  ]
+}
