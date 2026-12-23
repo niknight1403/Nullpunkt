@@ -269,10 +269,11 @@ if [[ ${WAIT} -eq 1 ]]; then
     *complete*|*success*) ;;
     *) die "kernel did not finish within ${WAIT_MINUTES} min (last status: ${STATUS_LC:-unknown})" ;;
   esac
-  mkdir -p "${REPO_ROOT}/outputs"
-  kaggle kernels output "${KERNEL_ID}" -p "${REPO_ROOT}/outputs" \
-    && log "outputs downloaded to ${REPO_ROOT}/outputs" \
-    || warn "could not download kernel output"
+  download_dir="$(mktemp -d)"
+  trap 'rm -rf "$download_dir"' EXIT
+  kaggle kernels output "${KERNEL_ID}" -p "$download_dir" || die "could not download kernel output"
+  "${PYTHON_BIN}" "${REPO_ROOT}/render/check_output.py" "$download_dir" "$SCENE_ID" "${REPO_ROOT}/outputs"
+  log "verified render for $SCENE_ID downloaded"
 fi
 
 log "done"

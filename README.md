@@ -1,4 +1,43 @@
-# Nullpunkt - kostenlose Cloud-GPU Render-Pipeline
+# NULLPUNKT – Videos und Trailer rendern
+
+## Ein Video ohne Konto oder GPU erzeugen
+
+Unter Linux mit Bash, Python 3.10+, g++ mit OpenMP, FFmpeg mit libx264 und
+FFprobe im Projektordner ausführen.
+
+```bash
+bash render/cosmos.sh
+```
+
+Der lokale Renderer berechnet eine 10-sekündige Galaxiefahrt mit 240 Einzelbildern
+und schreibt `outputs/cosmos.mp4` ohne Ton. Es sind keine Medien oder Modellgewichte
+erforderlich. Die fertige Datei wird erst nach der Dekodierprüfung übernommen.
+
+## Aus Einstellungen einen Trailer schneiden
+
+```bash
+python3 render/trailer.py --media media --output outputs/NULLPUNKT.mp4
+python3 scripts/test_trailer.py
+```
+
+Der Standardplan `render/trailer.json` erwartet 16 Aufnahmen von `t01a.mp4` bis
+`t12a.mp4` nach der dortigen Liste, den fertigen Stereomix `NULLPUNKT_Mix_DE.flac`
+und `NULLPUNKT_DE.srt` sowie `NULLPUNKT_EN.srt`. Diese privaten Medien sind separat
+zu halten. Der Ordner `media/` ist von Git ausgenommen. Einzelszenen etwa mit
+`python3 render/render_scene.py --scene scenes/example_nullpunkt_001.json` auf
+einer eingerichteten CUDA-Maschine erzeugen und mit den im Plan genannten Namen
+bereitstellen. Beim Umbenennen auch die zugehörige Datei `<id>_meta.json` mitnehmen.
+
+Für eigene Schnitte den Plan kopieren und mit `--plan pfad.json` übergeben.
+Die Reihenfolge der Einträge bestimmt den Schnitt. `in_frame` ist der optionale
+Start ab Bild 0 nach Umrechnung auf 24 fps. `frames` gibt die Länge an, ihre Summe
+muss `total_frames` ergeben. Die Bildmitte bleibt beim Beschnitt auf 1920 × 804
+erhalten. Ohne `audio` wird stumm exportiert. Ohne `subtitles` entfallen die
+wahlfreien Untertitel. Quellton wird verworfen. Ein längeres Tonbett wird gekürzt.
+Der Export bricht bei fehlendem oder zu kurzem Material und erkanntem Testmaterial
+ab. Eine neue Zieldatei wählen, bestehende Exporte bleiben erhalten.
+
+## Cloud-Option für einzelne KI-Szenen
 
 GitHub → Kaggle (2x NVIDIA T4, 0 €) → Open in Colab Preview.
 

@@ -620,8 +620,10 @@ def generate_frames(pipeline, plan: dict[str, Any]):
     with torch.inference_mode():
         result = pipeline(**kwargs)
 
-    frames = getattr(result, "frames", None) or getattr(result, "videos", None)
-    if not frames:
+    frames = getattr(result, "frames", None)
+    if frames is None:
+        frames = getattr(result, "videos", None)
+    if frames is None or len(frames) == 0:
         raise RenderError("pipeline returned no frames")
     clip = frames[0]
     try:

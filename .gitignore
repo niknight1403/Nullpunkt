@@ -22,3 +22,6 @@ kaggle/*.zip
 .DS_Store
 .idea/
 .vscode/
+
+/media/
+/konzept.json
