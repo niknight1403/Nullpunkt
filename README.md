@@ -79,8 +79,11 @@ in mm), `render.mode` (`draft`/`final`), `render.seed` (Reproduzierbarkeit),
 
 | Modus | Aufloesung | Steps | Zweck |
 |-------|-----------|-------|-------|
-| `draft` | 848x480 | 12 | schnelle Regie-Vorschau, wenige GPU-Minuten |
-| `final` | 1280x720 | 30 | finaler Pass |
+| `draft` | 832x480 | 12 | schnelle Regie-Vorschau, wenige GPU-Minuten |
+| `final` | 1280x704 | 30 | finaler Pass |
+
+Beide Seiten muessen ein Vielfaches von 32 sein (Latent-Video-Modelle), das
+Schema erzwingt das und der Renderer rundet notfalls auf das 32er-Raster.
 
 `--mode` ueberschreibt den Modus aus der Szene: eine `final`-Szene laesst sich so
 guenstig als Draft ansehen, ohne die JSON-Datei zu aendern.

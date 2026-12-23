@@ -57,8 +57,9 @@ LOW_VRAM_GB = 16.5
 #: Mode presets. Applied when the requested mode differs from the mode stored
 #: in the scene file, so a "final" scene can be previewed cheaply as a draft.
 MODE_PRESETS: dict[str, dict[str, Any]] = {
-    "draft": {"width": 848, "height": 480, "steps": 12, "num_frames": 97},
-    "final": {"width": 1280, "height": 720, "steps": 30, "num_frames": 121},
+    # diffusers requires width and height to be multiples of 32 (VAE 8x + patch 2x).
+    "draft": {"width": 832, "height": 480, "steps": 12, "num_frames": 97},
+    "final": {"width": 1280, "height": 704, "steps": 30, "num_frames": 121},
 }
 
 #: Model fallbacks, in order. Overridable per scene or via --model.
@@ -69,7 +70,7 @@ MODEL_FALLBACKS: tuple[str, ...] = (
 
 MAX_STEPS = 80
 MAX_WIDTH = 1920
-MAX_HEIGHT = 1080
+MAX_HEIGHT = 1088
 MAX_FRAMES = 257
 
 
@@ -203,13 +204,15 @@ _FALLBACK_SCHEMA_JSON = r"""{
           "type": "integer",
           "minimum": 256,
           "maximum": 1920,
-          "multipleOf": 8
+          "multipleOf": 32,
+          "description": "Frame width in pixels. Must be a multiple of 32 (latent video models)."
         },
         "height": {
           "type": "integer",
           "minimum": 256,
-          "maximum": 1080,
-          "multipleOf": 8
+          "maximum": 1088,
+          "multipleOf": 32,
+          "description": "Frame height in pixels. Must be a multiple of 32 (latent video models)."
         },
         "steps": {
           "type": "integer",
@@ -305,6 +308,14 @@ def resolve_scene_path(raw: str) -> Path:
         probe = SCENE_DIR / f"{Path(raw).stem}.json"
         if probe.is_file():
             return probe.resolve()
+        # last resort: match the scene id inside the JSON files
+        wanted = Path(raw).stem
+        for scene_file in sorted(SCENE_DIR.glob("*.json")):
+            try:
+                if json.loads(scene_file.read_text(encoding="utf-8")).get("id") == wanted:
+                    return scene_file.resolve()
+            except (OSError, ValueError):
+                continue
     raise RenderError(
         f"scene not found: {raw}\n"
         f"  looked in: {Path.cwd()}, {REPO_ROOT}, {SCENE_DIR}\n"
@@ -387,7 +398,11 @@ def validate_scene(scene: dict[str, Any], label: str) -> None:
 # --------------------------------------------------------------------------- #
 # Render plan
 # --------------------------------------------------------------------------- #
-def _round_to(value: float, step: int = 8) -> int:
+# Latent video models need both sides on a 32 pixel grid.
+PIXEL_STEP = 32
+
+
+def _round_to(value: float, step: int = PIXEL_STEP) -> int:
     return max(step, int(round(value / step)) * step)
 
 
@@ -426,6 +441,12 @@ def build_plan(scene: dict[str, Any], mode: str | None, model_override: str | No
         num_frames = int(round(duration * fps)) + 1
     num_frames = _clamp(int(num_frames), 8, MAX_FRAMES)
 
+    snapped_width = _clamp(_round_to(width, PIXEL_STEP), 256, MAX_WIDTH)
+    snapped_height = _clamp(_round_to(height, PIXEL_STEP), 256, MAX_HEIGHT)
+    if (snapped_width, snapped_height) != (width, height):
+        log(f"resolution snapped to the 32px grid: {width}x{height} -> "
+            f"{snapped_width}x{snapped_height}")
+
     plan = {
         "id": str(scene["id"]),
         "title": str(scene.get("title", scene["id"])),
@@ -434,8 +455,8 @@ def build_plan(scene: dict[str, Any], mode: str | None, model_override: str | No
         "mode": effective_mode,
         "scene_mode": scene_mode,
         "model": model_override or str(render.get("model") or MODEL_FALLBACKS[0]),
-        "width": _clamp(_round_to(width), 256, MAX_WIDTH),
-        "height": _clamp(_round_to(height), 256, MAX_HEIGHT),
+        "width": snapped_width,
+        "height": snapped_height,
         "steps": _clamp(steps, 4, MAX_STEPS),
         "num_frames": num_frames,
         "fps": fps,

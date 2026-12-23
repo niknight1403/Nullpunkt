@@ -104,6 +104,7 @@ export KAGGLE_USERNAME="dein-kaggle-name"
 
 | Symptom | Ursache / Loesung |
 |---------|-------------------|
+| `height and width have to be divisible by 32` | behoben: Schema verlangt Vielfache von 32, Presets sind 832x480 (draft) und 1280x704 (final), der Renderer rundet sonst auf das Raster |
 | `Your account is too new to run notebooks` | Kaggle gibt neue Konten erst nach einer Onboarding-/Wartezeit fuer Kernel frei. Retry an einem spaeteren Tag; bis dahin laeuft die Colab-Konsole (`notebooks/nullpunkt_preview.ipynb`) ohne diese Sperre |
 | Push wird abgelehnt, Job wartet aber trotzdem | behoben: `push_job.sh` wertet die CLI-Ausgabe aus und bricht sofort mit der Kaggle-Meldung ab, statt 60 Minuten zu warten |
 | `403 Forbidden` beim Push | Token falsch, abgelaufen oder geloescht → neuen Token erzeugen, Secret aktualisieren |

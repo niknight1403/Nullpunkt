@@ -113,12 +113,20 @@ def check_plan() -> str:
         "--scene", str(EXAMPLE_SCENE), "--mode", "final", "--json-plan",
     ]).stdout
     final = json.loads(out)["plan"]
-    if (draft["width"], draft["height"]) != (848, 480):
-        raise CheckFailed(f"draft preset is not 848x480: {draft['width']}x{draft['height']}")
+    if (draft["width"], draft["height"]) != (832, 480):
+        raise CheckFailed(f"draft preset is not 832x480: {draft['width']}x{draft['height']}")
+    if (final["width"], final["height"]) != (1280, 704):
+        raise CheckFailed(f"final preset is not 1280x704: {final['width']}x{final['height']}")
     if final["width"] * final["height"] <= draft["width"] * draft["height"]:
         raise CheckFailed("final preset must have a higher resolution than draft")
     if final["steps"] <= draft["steps"]:
         raise CheckFailed("final preset must use more steps than draft")
+    for plan in (draft, final):
+        for side in ("width", "height"):
+            if plan[side] % 32:
+                raise CheckFailed(
+                    f"{plan['mode']} {side} {plan[side]} is not a multiple of 32 "
+                    "(diffusers rejects such sizes)")
     return f"draft {draft['width']}x{draft['height']}/{draft['steps']} steps, final {final['width']}x{final['height']}/{final['steps']} steps"
 
 
@@ -159,6 +167,35 @@ def check_drift() -> str:
             "    python scripts/sync_embedded_schema.py"
         )
     return "embedded schema matches scenes/schema/scene.schema.json"
+
+
+def check_grid() -> str:
+    """Off-grid resolutions must be rejected by the schema and snapped by the renderer."""
+    scene = json.loads(EXAMPLE_SCENE.read_text(encoding="utf-8"))
+    scene["id"] = "grid_probe"
+    scene["render"]["width"] = 848
+    scene["render"]["height"] = 470
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / "grid_probe.json"
+        probe.write_text(json.dumps(scene), encoding="utf-8")
+        result = subprocess.run(
+            [PYTHON, str(RENDER_DIR / "validate_scene.py"), str(probe)],
+            capture_output=True, text=True, cwd=str(REPO_ROOT),
+        )
+    if result.returncode == 0:
+        raise CheckFailed("validator accepted an off-grid resolution (848x470)")
+    if "multiple of 32" not in (result.stdout + result.stderr):
+        raise CheckFailed("validator error does not mention the 32px grid")
+
+    sys.path.insert(0, str(RENDER_DIR))
+    try:
+        import render_scene
+    finally:
+        sys.path.pop(0)
+    snapped = (render_scene._round_to(848), render_scene._round_to(470))  # noqa: SLF001
+    if snapped != (832, 480):
+        raise CheckFailed(f"renderer snapping is wrong: 848x470 -> {snapped[0]}x{snapped[1]}")
+    return "off-grid sizes rejected by schema, snapped to 832x480 by the renderer"
 
 
 def check_meta() -> str:
@@ -390,6 +427,7 @@ CHECKS: dict[str, Callable[[], str]] = {
     "dryrun": check_dryrun,
     "plan": check_plan,
     "drift": check_drift,
+    "grid": check_grid,
     "meta": check_meta,
     "notebook": check_notebook,
     "workflows": check_workflows,

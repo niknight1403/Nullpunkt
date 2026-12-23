@@ -5,7 +5,14 @@
   "description": "Single render scene for the Nullpunkt film pipeline (draft/final pass on free cloud GPUs).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "title", "prompt", "camera", "render", "output"],
+  "required": [
+    "id",
+    "title",
+    "prompt",
+    "camera",
+    "render",
+    "output"
+  ],
   "properties": {
     "id": {
       "type": "string",
@@ -31,7 +38,12 @@
     "camera": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["movement", "focal_length", "duration_sec", "fps"],
+      "required": [
+        "movement",
+        "focal_length",
+        "duration_sec",
+        "fps"
+      ],
       "properties": {
         "movement": {
           "type": "string",
@@ -63,30 +75,49 @@
         },
         "fps": {
           "type": "integer",
-          "enum": [8, 12, 16, 24, 25, 30]
+          "enum": [
+            8,
+            12,
+            16,
+            24,
+            25,
+            30
+          ]
         }
       }
     },
     "render": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mode", "width", "height", "steps", "seed", "model"],
+      "required": [
+        "mode",
+        "width",
+        "height",
+        "steps",
+        "seed",
+        "model"
+      ],
       "properties": {
         "mode": {
           "type": "string",
-          "enum": ["draft", "final"]
+          "enum": [
+            "draft",
+            "final"
+          ]
         },
         "width": {
           "type": "integer",
           "minimum": 256,
           "maximum": 1920,
-          "multipleOf": 8
+          "multipleOf": 32,
+          "description": "Frame width in pixels. Must be a multiple of 32 (latent video models)."
         },
         "height": {
           "type": "integer",
           "minimum": 256,
-          "maximum": 1080,
-          "multipleOf": 8
+          "maximum": 1088,
+          "multipleOf": 32,
+          "description": "Frame height in pixels. Must be a multiple of 32 (latent video models)."
         },
         "steps": {
           "type": "integer",
@@ -120,7 +151,10 @@
     "output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["filename", "upload_target"],
+      "required": [
+        "filename",
+        "upload_target"
+      ],
       "properties": {
         "filename": {
           "type": "string",
@@ -128,7 +162,12 @@
         },
         "upload_target": {
           "type": "string",
-          "enum": ["none", "huggingface", "github_release", "kaggle_dataset"]
+          "enum": [
+            "none",
+            "huggingface",
+            "github_release",
+            "kaggle_dataset"
+          ]
         }
       }
     }
