@@ -104,6 +104,8 @@ export KAGGLE_USERNAME="dein-kaggle-name"
 
 | Symptom | Ursache / Loesung |
 |---------|-------------------|
+| `Your account is too new to run notebooks` | Kaggle gibt neue Konten erst nach einer Onboarding-/Wartezeit fuer Kernel frei. Retry an einem spaeteren Tag; bis dahin laeuft die Colab-Konsole (`notebooks/nullpunkt_preview.ipynb`) ohne diese Sperre |
+| Push wird abgelehnt, Job wartet aber trotzdem | behoben: `push_job.sh` wertet die CLI-Ausgabe aus und bricht sofort mit der Kaggle-Meldung ab, statt 60 Minuten zu warten |
 | `403 Forbidden` beim Push | Token falsch, abgelaufen oder geloescht → neuen Token erzeugen, Secret aktualisieren |
 | `Authentication required to call the Kaggle API` | Weder `KAGGLE_API_TOKEN` noch `KAGGLE_USERNAME`+`KAGGLE_KEY` gesetzt → Schritt 2 nachholen |
 | `Kernel push error: ... phone verification` | Schritt 1.2 nachholen |

@@ -278,6 +278,73 @@ def check_auth() -> str:
     return "missing credentials fail cleanly, both auth routes wired, T4 x2 requested"
 
 
+STUB_KAGGLE_REJECT = """#!/usr/bin/env bash
+if [[ "$1 $2" == "kernels push" ]]; then
+  echo "Your kernel title does not resolve to the specified id."
+  echo "Kernel push error: Your account is too new to run notebooks. Please try again later."
+  exit 0
+fi
+echo "unknown"
+"""
+
+STUB_KAGGLE_SILENT = """#!/usr/bin/env bash
+if [[ "$1 $2" == "kernels push" ]]; then
+  echo "Kernel version 1 successfully pushed."
+  exit 0
+fi
+if [[ "$1 $2" == "kernels status" ]]; then
+  echo "unknown"
+  exit 0
+fi
+echo "unknown"
+"""
+
+
+def _run_push_with_stub(stub_source: str, extra_env: dict[str, str]) -> subprocess.CompletedProcess:
+    with tempfile.TemporaryDirectory() as tmp:
+        bin_dir = Path(tmp) / "bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "kaggle"
+        stub.write_text(stub_source, encoding="utf-8")
+        stub.chmod(0o755)
+        env = {
+            "PATH": f"{bin_dir}:/usr/local/bin:/usr/bin:/bin",
+            "HOME": str(Path.home()),
+            "KAGGLE_API_TOKEN": "stub-token-not-a-real-secret",
+            "KAGGLE_USERNAME": "stubuser",
+        }
+        env.update(extra_env)
+        return subprocess.run(
+            ["bash", str(PUSH_SCRIPT), "--scene", str(EXAMPLE_SCENE), "--mode", "draft", "--wait"],
+            capture_output=True, text=True, cwd=str(REPO_ROOT), env=env, timeout=120,
+        )
+
+
+def check_pushfail() -> str:
+    """A Kaggle rejection that exits 0 must fail fast with the Kaggle message."""
+    result = _run_push_with_stub(STUB_KAGGLE_REJECT, {})
+    if result.returncode == 0:
+        raise CheckFailed("push_job.sh ignored a rejected push (exit 0)")
+    if "too new" not in result.stderr:
+        raise CheckFailed(f"rejection message not surfaced:\n{result.stderr}")
+    if "waiting for the kernel" in result.stdout:
+        raise CheckFailed("push_job.sh started waiting although the push was rejected")
+    return "rejected push aborts immediately with the Kaggle message"
+
+
+def check_pushwait() -> str:
+    """A kernel that never appears must abort the wait instead of hanging for an hour."""
+    result = _run_push_with_stub(
+        STUB_KAGGLE_SILENT,
+        {"NULLPUNKT_POLL_INTERVAL": "1", "NULLPUNKT_MAX_UNKNOWN": "3", "NULLPUNKT_WAIT_MINUTES": "1"},
+    )
+    if result.returncode == 0:
+        raise CheckFailed("push_job.sh reported success for a kernel that never appeared")
+    if "never showed up" not in result.stderr:
+        raise CheckFailed(f"missing early-abort message:\n{result.stderr}")
+    return "missing kernel aborts after 3 polls instead of waiting an hour"
+
+
 SECRET_PATTERNS = (
     ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}")),
     ("GitHub fine-grained token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}")),
@@ -329,6 +396,8 @@ CHECKS: dict[str, Callable[[], str]] = {
     "shell": check_shell,
     "staging": check_push_staging,
     "auth": check_auth,
+    "pushfail": check_pushfail,
+    "pushwait": check_pushwait,
     "secrets": check_secrets,
 }
 

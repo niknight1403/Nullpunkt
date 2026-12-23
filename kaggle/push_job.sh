@@ -161,7 +161,7 @@ PY
 
 # 4b. kernel metadata with the real Kaggle account
 "${PYTHON_BIN}" - "${SCRIPT_DIR}/kernel-metadata.json" "${STAGING_DIR}/kernel-metadata.json" \
-                "${KERNEL_ID}" "Nullpunkt Render ${SCENE_ID}" <<'PY'
+                "${KERNEL_ID}" "Nullpunkt ${SCENE_ID}" <<'PY'
 import json
 import pathlib
 import sys
@@ -199,29 +199,75 @@ else
 fi
 
 log "pushing ${KERNEL_ID} to the free GPU runner"
-kaggle kernels push "${PUSH_ARGS[@]}" || die "kaggle kernels push failed (check the token, phone verification and GPU quota)"
+PUSH_LOG="$(mktemp)"
+set +e
+kaggle kernels push "${PUSH_ARGS[@]}" 2>&1 | tee "${PUSH_LOG}"
+PUSH_RC="${PIPESTATUS[0]}"
+set -e
+
+# The CLI reports several rejections as plain text while still exiting 0
+# (e.g. "Your account is too new to run notebooks"), so inspect the output.
+REJECTION="$(grep -iE "kernel push error|notebooks? error|^error|refused|forbidden|unauthorized|too new|not found" "${PUSH_LOG}" | head -3 || true)"
+if [[ "${PUSH_RC}" -ne 0 || -n "${REJECTION}" ]]; then
+  rm -f "${PUSH_LOG}"
+  die "Kaggle rejected the push (exit ${PUSH_RC}):
+  ${REJECTION:-see the log above}
+  Hints:
+   - 'Your account is too new to run notebooks' -> the Kaggle account must age /
+     complete onboarding before it may run kernels; retry later or use the Colab
+     console (notebooks/nullpunkt_preview.ipynb).
+   - 'phone verification' -> verify the phone number in kaggle.com/settings.
+   - 403/401 -> regenerate the token and update the KAGGLE_API_TOKEN secret."
+fi
+rm -f "${PUSH_LOG}"
 
 log "job pushed: https://www.kaggle.com/code/${KERNEL_ID}"
 
 # --- 6. optional wait + output download --------------------------------------
 if [[ ${WAIT} -eq 1 ]]; then
-  log "waiting for the kernel to finish (max 60 min)"
-  STATUS="unknown"
-  for _ in $(seq 1 120); do
-    STATUS="$(kaggle kernels status "${KERNEL_ID}" 2>/dev/null || echo "unknown")"
-    log "status: ${STATUS}"
-    case "${STATUS}" in
-      *complete*) break ;;
+  POLL_INTERVAL="${NULLPUNKT_POLL_INTERVAL:-30}"
+  [[ "${POLL_INTERVAL}" =~ ^[0-9]+$ && ${POLL_INTERVAL} -ge 1 ]] || POLL_INTERVAL=30
+  WAIT_MINUTES="${NULLPUNKT_WAIT_MINUTES:-60}"
+  MAX_UNKNOWN="${NULLPUNKT_MAX_UNKNOWN:-6}"
+  POLLS=$(( WAIT_MINUTES * 60 / POLL_INTERVAL ))
+  [[ ${POLLS} -ge 1 ]] || POLLS=1
+  log "waiting for the kernel to finish (max ${WAIT_MINUTES} min, poll ${POLL_INTERVAL}s)"
+
+  unknown_polls=0
+  STATUS_LC=""
+  for _ in $(seq 1 "${POLLS}"); do
+    RAW="$(kaggle kernels status "${KERNEL_ID}" 2>&1 || true)"
+    STATUS_LC="${RAW,,}"
+    log "status: $(printf '%s' "${RAW}" | tail -n 1)"
+
+    case "${STATUS_LC}" in
+      *complete*|*success*) break ;;
       *error*|*failed*|*cancel*)
         kaggle kernels logs "${KERNEL_ID}" 2>/dev/null | tail -60 || true
-        die "kernel ended with status: ${STATUS}"
+        die "kernel ended with status: ${RAW}"
+        ;;
+      *"not found"*|*forbidden*|*unauthorized*|*403*)
+        die "the kernel does not exist on Kaggle - the push was not accepted:
+  ${RAW}"
         ;;
     esac
-    sleep 30
+
+    if [[ "${STATUS_LC}" == *unknown* || "${STATUS_LC}" == *"not found"* || -z "${STATUS_LC}" ]]; then
+      unknown_polls=$(( unknown_polls + 1 ))
+    else
+      unknown_polls=0
+    fi
+    if [[ ${unknown_polls} -ge ${MAX_UNKNOWN} ]]; then
+      die "the kernel never showed up after the push (${unknown_polls} polls without a status).
+  Check https://www.kaggle.com/code/${KERNEL_ID} and the push output above."
+    fi
+
+    sleep "${POLL_INTERVAL}"
   done
-  case "${STATUS}" in
-    *complete*) ;;
-    *) die "kernel did not finish within the wait window (last status: ${STATUS})" ;;
+
+  case "${STATUS_LC}" in
+    *complete*|*success*) ;;
+    *) die "kernel did not finish within ${WAIT_MINUTES} min (last status: ${STATUS_LC:-unknown})" ;;
   esac
   mkdir -p "${REPO_ROOT}/outputs"
   kaggle kernels output "${KERNEL_ID}" -p "${REPO_ROOT}/outputs" \
